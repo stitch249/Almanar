@@ -142,13 +142,15 @@ function editProd(id){const p=id?prod(id):{name:'',cost:'',price:'',stock:'',min
  <div class="row"><div style="flex:1"><label>سعر الشراء</label><input class="in" id="ep_c" inputmode="decimal" value="${p.cost}"></div><div style="flex:1"><label>سعر البيع</label><input class="in" id="ep_p" inputmode="decimal" value="${p.price}"></div></div>
  <div class="row"><div style="flex:1"><label>${id?'حد التنبيه':'الكمية الحالية'}</label>${id?`<input class="in" id="ep_m" inputmode="decimal" value="${p.min}">`:`<input class="in" id="ep_s" inputmode="decimal">`}</div>${id?'':`<div style="flex:1"><label>حد التنبيه</label><input class="in" id="ep_m" inputmode="decimal" value="5"></div>`}</div>
  ${id?`<div class="card"><b>📥 وارد بضاعة جديدة</b><div class="row"><div style="flex:1"><label>الكمية</label><input class="in" id="ep_aq" inputmode="decimal"></div><div style="flex:1"><label>سعر شرائها</label><input class="in" id="ep_ac" inputmode="decimal" placeholder="${p.cost}"></div></div><div class="mu">يُحسب سعر الشراء بمتوسط القديم والجديد</div></div><label>🧮 جرد: الكمية الفعلية (تستبدل الرصيد)</label><input class="in" id="ep_set" inputmode="decimal" placeholder="اتركه فارغاً بدون تغيير">`:''}
+ <div class="row"><div style="flex:2"><label>🚚 ترحيل / مصروفات على هذا الصنف (اختياري)</label><input class="in" id="ep_x" inputmode="decimal"></div><div style="flex:1"><label>دُفعت من</label><select class="in" id="ep_xm"><option value="cash">كاش</option><option value="bank">بنكك</option></select></div></div>
  <button class="btn g" onclick="saveProd(${id})">💾 حفظ</button>${id?`<button class="btn d" onclick="delProd(${id})">🗑️ حذف الصنف</button>`:''}`)}
 function saveProd(id){const n=$('#ep_n').value.trim(),c=num($('#ep_c').value),pr=num($('#ep_p').value),mn=$('#ep_m').value===''?5:num($('#ep_m').value);
  if(!n)return toast('اكتب اسم الصنف');if(pr<=0)return toast('اكتب سعر البيع');
- if(!id){const s=num($('#ep_s').value);D.prods.push({id:uid(),name:n,cost:c,price:pr,stock:s,min:mn});if(s>0&&c>0)D.buys.push({t:Date.now(),name:n,qty:s,cost:c})}
+ if(!id){const s=num($('#ep_s').value);const nid=uid();id=nid;D.prods.push({id:nid,name:n,cost:c,price:pr,stock:s,min:mn});if(s>0&&c>0)D.buys.push({t:Date.now(),pid:nid,name:n,qty:s,cost:c})}
  else{const p=prod(id),aq=num($('#ep_aq').value);p.name=n;p.price=pr;p.min=mn;
-  if(aq>0){const ac=$('#ep_ac').value===''?p.cost:num($('#ep_ac').value);p.cost=r2((p.stock*p.cost+aq*ac)/(p.stock+aq));p.stock=r2(p.stock+aq);D.buys.push({t:Date.now(),name:n,qty:aq,cost:ac})}else p.cost=c;
+  if(aq>0){const ac=$('#ep_ac').value===''?p.cost:num($('#ep_ac').value);p.cost=r2((p.stock*p.cost+aq*ac)/(p.stock+aq));p.stock=r2(p.stock+aq);D.buys.push({t:Date.now(),pid:id,name:n,qty:aq,cost:ac})}else p.cost=c;
   if($('#ep_set').value!=='')p.stock=Math.max(0,num($('#ep_set').value))}
+ const xs=num($('#ep_x').value);if(xs>0)D.exps.push({t:Date.now(),title:'ترحيل '+n,amt:xs,m:$('#ep_xm').value,pid:id});
  save();cs();R();toast('تم الحفظ')}
 function delProd(id){ask('حذف هذا الصنف نهائياً؟',()=>{D.prods=D.prods.filter(p=>p.id!=id);delete cart[id];save();R()})}
 
@@ -241,6 +243,28 @@ async function pdfSend(){const file=new File([pdfBlob],pdfName,{type:'applicatio
  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:pdfName});return}catch(e){if(e&&e.name=='AbortError')return}}
  pdfSave();const n=waNum(pdfPhone);setTimeout(()=>window.open('https://wa.me/'+n+'?text='+encodeURIComponent('كشف حسابك من '+D.name+' (الملف PDF مرفق)'),'_blank'),700);toast('تم حفظ الملف — أرفقه في محادثة واتساب')}
 
+
+/* ===== أرباح كل صنف ===== */
+function prodStats(){const m={};
+ const get=(id,name)=>m[id]||(m[id]={id,name,inQ:0,inV:0,qty:0,rev:0,coll:0,out:0,cogs:0,prof:0,pend:0,exp:0,exps:[],stock:null});
+ D.prods.forEach(q=>{get(q.id,q.name).stock=q.stock});
+ D.buys.forEach(b=>{const q=b.pid?prod(b.pid):D.prods.find(z=>z.name==b.name),o=q?get(q.id,q.name):get('n:'+b.name,b.name);o.inQ+=b.qty;o.inV+=b.qty*b.cost});
+ const dq={},pd={};D.sales.forEach(x=>{if(!x.ret&&x.did)dq[x.did]=(dq[x.did]||0)+x.qty*x.price});D.pays.forEach(y=>{if(y.did)pd[y.did]=(pd[y.did]||0)+y.amt});
+ D.sales.forEach(x=>{if(x.ret)return;const o=get(x.pid,x.name),a=x.qty*x.price,pf=x.qty*(x.price-x.cost);o.qty+=x.qty;o.rev+=a;o.cogs+=x.qty*x.cost;
+  if(!x.did){o.coll+=a;o.prof+=pf}else{const fr=Math.min(1,(pd[x.did]||0)/(dq[x.did]||1));o.coll+=a*fr;o.prof+=pf*fr;if(D.debts.some(d=>d.id==x.did)){o.out+=a*(1-fr);o.pend+=pf*(1-fr)}}});
+ D.exps.forEach(e=>{if(!e.pid)return;const q=prod(e.pid),o=get(e.pid,q?q.name:e.title);o.exp+=e.amt;o.exps.push(e)});
+ return Object.values(m).filter(o=>o.inQ||o.qty||o.exp).map(o=>{['inV','rev','coll','out','cogs','prof','pend','exp'].forEach(k=>o[k]=r2(o[k]));o.net=r2(o.prof-o.exp);return o})}
+function prodRep(){const a=prodStats().sort((x,y)=>y.net-x.net),T=r2(a.reduce((z,o)=>z+o.net,0));
+ const L=(t,v,c)=>`<div class="row mu"><span>${t}</span><b class="${c||''}">${v}</b></div>`;
+ sheet(`<h3>📊 أرباح كل صنف</h3><div class="mu" style="margin-bottom:8px">الفترة الحالية (من ${fd(D.start)}). الربح يُحسب على ما تم تحصيله فقط، والآجل يظهر منفصلاً.</div>
+ <div class="row" style="font-weight:800;margin-bottom:8px"><span>مجموع صافي أرباح الأصناف</span><b class="${T<0?'lo':'gr'}">${f(T)} ج.س</b></div>
+ ${a.length?a.map(o=>`<div class="card"><div class="row"><b>${esc(o.name)}</b><b class="${o.net<0?'lo':'gr'}" style="font-size:17px">${f(o.net)} ج.س</b></div>
+ ${L('📥 وارد (مشتريات)',f(o.inQ)+' • '+f(o.inV)+' ج.س')}${L('📦 مباع',f(o.qty)+(o.stock==null?'':' • متبقي '+f(o.stock)))}
+ ${L('💰 إيراد المبيعات',f(o.rev))}${L('✅ محصّل',f(o.coll),'gr')}${o.out>0?L('📒 آجل لم يُسدَّد',f(o.out),'or'):''}
+ ${L('🏷️ تكلفة البضاعة المباعة',f(o.cogs))}${L('📈 الربح (من المحصّل)',f(o.prof),'gr')}${o.pend>0?L('⏳ ربح مؤجّل في الديون',f(o.pend),'or'):''}
+ ${o.exp>0?L('🚚 ترحيل ومصروفات الصنف','−'+f(o.exp),'lo')+o.exps.slice(-5).map(e=>`<div class="mu">• ${esc(e.title)}: ${f(e.amt)}</div>`).join(''):''}</div>`).join(''):'<div class="empty">📊<br>لا توجد حركة بعد</div>'}
+ <button class="btn s" onclick="cs()">إغلاق</button>`)}
+
 /* ===== التقرير ===== */
 function S(){const o={rev:0,cash:0,bank:0,dsale:0,prof:0,coll:0,exp:0,expC:0,expB:0,buy:0};
  D.sales.forEach(s=>{if(s.ret)return;const a=s.qty*s.price;if(s.pay=='debt')o.dsale+=a;else{o.rev+=a;o[s.pay]+=a;o.prof+=(s.price-s.cost)*s.qty}});
@@ -256,11 +280,12 @@ function rRep(){const s=S(),out=r2(D.debts.reduce((a,d)=>a+d.total-d.paid,0)),to
  <div class="mc"><small>💸 المصروفات</small><b class="lo">${f(s.exp)}</b></div><div class="mc"><small>📥 مشتريات الفترة</small><b>${f(s.buy)}</b></div></div>
  <div class="card row"><span>ديون العملاء الحالية</span><b class="or">${f(out)}</b></div>
  ${tp.length?`<div class="card"><b>🔥 الأكثر مبيعاً</b>${tp.map(x=>`<div class="row"><span>${esc(x[0])}</span><b>${f(x[1])}</b></div>`).join('')}</div>`:''}
- <div class="sec">💸 تسجيل مصروف</div><div class="card"><input class="in" id="xt" placeholder="البيان (مواصلات، إيجار...)"><div class="row"><input class="in" id="xa" inputmode="decimal" placeholder="المبلغ" style="flex:1;margin:0"><select class="in" id="xm" style="flex:1;margin:0"><option value="cash">كاش</option><option value="bank">بنكك</option></select></div><button class="btn" onclick="addExp()">➕ تسجيل</button>
- ${D.exps.map((e,i)=>`<div class="ln"><div>${esc(e.title)}<div class="mu">${fd(e.t)} • ${e.m=='bank'?'بنكك':'كاش'}</div></div><b>${f(e.amt)}</b><button class="st" style="background:none;border:0;color:var(--r);font-size:18px" onclick="delExp(${i})">✕</button></div>`).join('')}</div>
+ <button class="btn" onclick="prodRep()">📊 أرباح كل صنف على حدة</button>
+ <div class="sec">💸 تسجيل مصروف</div><div class="card"><input class="in" id="xt" placeholder="البيان (ترحيل، إيجار...)"><select class="in" id="xp"><option value="0">مصروف عام (غير مرتبط بصنف)</option>${D.prods.map(q=>`<option value="${q.id}">على صنف: ${esc(q.name)}</option>`).join('')}</select><div class="row"><input class="in" id="xa" inputmode="decimal" placeholder="المبلغ" style="flex:1;margin:0"><select class="in" id="xm" style="flex:1;margin:0"><option value="cash">كاش</option><option value="bank">بنكك</option></select></div><button class="btn" onclick="addExp()">➕ تسجيل</button>
+ ${D.exps.map((e,i)=>`<div class="ln"><div>${esc(e.title)}<div class="mu">${fd(e.t)} • ${e.m=='bank'?'بنكك':'كاش'}${e.pid?' • 🏷️ '+esc((prod(e.pid)||{}).name||''):''}</div></div><b>${f(e.amt)}</b><button class="st" style="background:none;border:0;color:var(--r);font-size:18px" onclick="delExp(${i})">✕</button></div>`).join('')}</div>
  <div class="sec">🧾 حركة المبيعات (بالوقت)</div>${D.sales.length?[...D.sales].reverse().slice(0,60).map(x=>`<div class="card" style="${x.ret?'opacity:.4;text-decoration:line-through':''}"><div class="row"><b>${esc(x.name)}</b><span>${f(x.qty*x.price)}</span></div><div class="row mu"><span>${fd(x.t)} • ${f(x.qty)}×${f(x.price)} <span class="tag ${x.pay=='debt'?'debt':''}">${LB[x.pay]}${x.cust?' - '+esc(x.cust):''}</span></span>${x.ret?'<span>مُرجَع</span>':`<button class="tag" style="border:0" onclick="ret(${x.id})">↩ إرجاع</button>`}</div></div>`).join(''):'<div class="empty">لا توجد مبيعات في هذه الفترة</div>'}
  <button class="btn d" style="margin-top:14px" onclick="closePeriod()">🔒 إقفال الفترة وأرشفتها</button>`}
-function addExp(){const t=$('#xt').value.trim(),a=num($('#xa').value);if(!t||a<=0)return toast('اكتب البيان والمبلغ');D.exps.push({t:Date.now(),title:t,amt:a,m:$('#xm').value});save();R()}
+function addExp(){const t=$('#xt').value.trim(),a=num($('#xa').value);if(!t||a<=0)return toast('اكتب البيان والمبلغ');const xp=num($('#xp').value);D.exps.push(Object.assign({t:Date.now(),title:t,amt:a,m:$('#xm').value},xp>0?{pid:xp}:{}));save();R()}
 function delExp(i){ask('حذف هذا المصروف؟',()=>{D.exps.splice(i,1);save();R()})}
 function ret(id){const s=D.sales.find(x=>x.id==id);if(!s||s.ret)return;
  ask(`إرجاع ${s.name} (${f(s.qty)})؟ ترجع الكمية للمخزن ويُخصم المبلغ.`,()=>{const a=s.qty*s.price;
