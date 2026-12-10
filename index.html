@@ -254,10 +254,19 @@ function prodStats(){const m={};
   if(!x.did){o.coll+=a;o.prof+=pf}else{const fr=Math.min(1,(pd[x.did]||0)/(dq[x.did]||1));o.coll+=a*fr;o.prof+=pf*fr;if(D.debts.some(d=>d.id==x.did)){o.out+=a*(1-fr);o.pend+=pf*(1-fr)}}});
  D.exps.forEach(e=>{if(!e.pid)return;const q=prod(e.pid),o=get(e.pid,q?q.name:e.title);o.exp+=e.amt;o.exps.push(e)});
  return Object.values(m).filter(o=>o.inQ||o.qty||o.exp).map(o=>{['inV','rev','coll','out','cogs','prof','pend','exp'].forEach(k=>o[k]=r2(o[k]));o.net=r2(o.prof-o.exp);return o})}
-function prodRep(){const a=prodStats().sort((x,y)=>y.net-x.net),T=r2(a.reduce((z,o)=>z+o.net,0));
+
+function prodSummary(){const a=prodStats().sort((x,y)=>y.net-x.net);if(!a.length)return'';
+ const sm=k=>r2(a.reduce((z,o)=>z+o[k],0)),Ex=sm('exp'),gen=r2(D.exps.reduce((z,e)=>z+(e.pid?0:e.amt),0)),Rv=sm('coll'),Pf=sm('prof'),out=sm('out'),rm=o=>r2(o.coll-o.exp),TE=r2(Ex+gen);
+ const td='padding:7px 2px;text-align:center;border-top:1px solid var(--b)',R=(t,v,c)=>`<div class="row" style="padding:5px 0;border-top:1px solid var(--b)"><span>${t}</span><b class="${c||''}">${v}</b></div>`;
+ return`<div class="sec">📊 أرباح كل صنف</div><div class="card" style="padding:8px 6px"><table style="width:100%;border-collapse:collapse;font-size:12px"><tr class="mu"><th style="text-align:right;padding:4px 2px">الصنف</th><th>الإيراد</th><th>الربح</th><th>المنصرف</th><th>المتبقي</th></tr>
+ ${a.map(o=>`<tr><td style="${td};text-align:right;font-weight:700">${esc(o.name)}</td><td style="${td}">${f(o.coll)}</td><td style="${td};color:var(--g)">${f(o.prof)}</td><td style="${td};color:var(--r)">${f(o.exp)}</td><td style="${td};font-weight:800;color:${rm(o)<0?'var(--r)':'var(--g)'}">${f(rm(o))}</td></tr>`).join('')}
+ <tr style="font-weight:800;background:var(--c)"><td style="${td};text-align:right">الإجمالي</td><td style="${td}">${f(Rv)}</td><td style="${td};color:var(--g)">${f(Pf)}</td><td style="${td};color:var(--r)">${f(Ex)}</td><td style="${td}">${f(r2(Rv-Ex))}</td></tr></table>
+ <div class="mu" style="margin-top:6px">الإيراد = المحصّل فعلاً • المتبقي = الإيراد − المنصرف على الصنف</div></div>
+ <div class="card"><b>🧮 الإجماليات</b>${R('إجمالي الإيراد الكلي',f(Rv)+' ج.س')}${R('إجمالي الربح (قبل المنصرف)',f(Pf)+' ج.س','gr')}${R('إجمالي المنصرف',f(TE)+' ج.س','lo')}<div class="mu" style="text-align:left">على الأصناف ${f(Ex)} • مصروفات عامة ${f(gen)}</div>${R('صافي الربح الكلي (بعد كل المنصرف)',f(r2(Pf-TE))+' ج.س',Pf-TE<0?'lo':'gr')}${R('المتبقي من الإيراد بعد كل المنصرف',f(r2(Rv-TE))+' ج.س')}${out>0?R('📒 آجل لم يُسدَّد (غير محسوب أعلاه)',f(out)+' ج.س','or'):''}</div>`}
+function prodRep(){const a=prodStats().sort((x,y)=>y.net-x.net);
  const L=(t,v,c)=>`<div class="row mu"><span>${t}</span><b class="${c||''}">${v}</b></div>`;
- sheet(`<h3>📊 أرباح كل صنف</h3><div class="mu" style="margin-bottom:8px">الفترة الحالية (من ${fd(D.start)}). الربح يُحسب على ما تم تحصيله فقط، والآجل يظهر منفصلاً.</div>
- <div class="row" style="font-weight:800;margin-bottom:8px"><span>مجموع صافي أرباح الأصناف</span><b class="${T<0?'lo':'gr'}">${f(T)} ج.س</b></div>
+ sheet(`<h3>📊 تقرير الأصناف</h3><div class="mu" style="margin-bottom:8px">الفترة الحالية (من ${fd(D.start)}). الربح يُحسب على ما تم تحصيله فقط، والآجل يظهر منفصلاً.</div>
+ ${prodSummary()}<div class="sec">📋 تفاصيل كل صنف</div>
  ${a.length?a.map(o=>`<div class="card"><div class="row"><b>${esc(o.name)}</b><b class="${o.net<0?'lo':'gr'}" style="font-size:17px">${f(o.net)} ج.س</b></div>
  ${L('📥 وارد (مشتريات)',f(o.inQ)+' • '+f(o.inV)+' ج.س')}${L('📦 مباع',f(o.qty)+(o.stock==null?'':' • متبقي '+f(o.stock)))}
  ${L('💰 إيراد المبيعات',f(o.rev))}${L('✅ محصّل',f(o.coll),'gr')}${o.out>0?L('📒 آجل لم يُسدَّد',f(o.out),'or'):''}
@@ -280,7 +289,7 @@ function rRep(){const s=S(),out=r2(D.debts.reduce((a,d)=>a+d.total-d.paid,0)),to
  <div class="mc"><small>💸 المصروفات</small><b class="lo">${f(s.exp)}</b></div><div class="mc"><small>📥 مشتريات الفترة</small><b>${f(s.buy)}</b></div></div>
  <div class="card row"><span>ديون العملاء الحالية</span><b class="or">${f(out)}</b></div>
  ${tp.length?`<div class="card"><b>🔥 الأكثر مبيعاً</b>${tp.map(x=>`<div class="row"><span>${esc(x[0])}</span><b>${f(x[1])}</b></div>`).join('')}</div>`:''}
- <button class="btn" onclick="prodRep()">📊 أرباح كل صنف على حدة</button>
+ ${prodSummary()}<button class="btn" onclick="prodRep()">📋 تفاصيل أكثر لكل صنف</button>
  <div class="sec">💸 تسجيل مصروف</div><div class="card"><input class="in" id="xt" placeholder="البيان (ترحيل، إيجار...)"><select class="in" id="xp"><option value="0">مصروف عام (غير مرتبط بصنف)</option>${D.prods.map(q=>`<option value="${q.id}">على صنف: ${esc(q.name)}</option>`).join('')}</select><div class="row"><input class="in" id="xa" inputmode="decimal" placeholder="المبلغ" style="flex:1;margin:0"><select class="in" id="xm" style="flex:1;margin:0"><option value="cash">كاش</option><option value="bank">بنكك</option></select></div><button class="btn" onclick="addExp()">➕ تسجيل</button>
  ${D.exps.map((e,i)=>`<div class="ln"><div>${esc(e.title)}<div class="mu">${fd(e.t)} • ${e.m=='bank'?'بنكك':'كاش'}${e.pid?' • 🏷️ '+esc((prod(e.pid)||{}).name||''):''}</div></div><b>${f(e.amt)}</b><button class="st" style="background:none;border:0;color:var(--r);font-size:18px" onclick="delExp(${i})">✕</button></div>`).join('')}</div>
  <div class="sec">🧾 حركة المبيعات (بالوقت)</div>${D.sales.length?[...D.sales].reverse().slice(0,60).map(x=>`<div class="card" style="${x.ret?'opacity:.4;text-decoration:line-through':''}"><div class="row"><b>${esc(x.name)}</b><span>${f(x.qty*x.price)}</span></div><div class="row mu"><span>${fd(x.t)} • ${f(x.qty)}×${f(x.price)} <span class="tag ${x.pay=='debt'?'debt':''}">${LB[x.pay]}${x.cust?' - '+esc(x.cust):''}</span></span>${x.ret?'<span>مُرجَع</span>':`<button class="tag" style="border:0" onclick="ret(${x.id})">↩ إرجاع</button>`}</div></div>`).join(''):'<div class="empty">لا توجد مبيعات في هذه الفترة</div>'}
