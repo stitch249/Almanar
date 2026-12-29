@@ -292,10 +292,46 @@ function rRep(){const s=S(),out=r2(D.debts.reduce((a,d)=>a+d.total-d.paid,0)),to
  ${prodSummary()}<button class="btn" onclick="prodRep()">📋 تفاصيل أكثر لكل صنف</button>
  <div class="sec">💸 تسجيل مصروف</div><div class="card"><input class="in" id="xt" placeholder="البيان (ترحيل، إيجار...)"><select class="in" id="xp"><option value="0">مصروف عام (غير مرتبط بصنف)</option>${D.prods.map(q=>`<option value="${q.id}">على صنف: ${esc(q.name)}</option>`).join('')}</select><div class="row"><input class="in" id="xa" inputmode="decimal" placeholder="المبلغ" style="flex:1;margin:0"><select class="in" id="xm" style="flex:1;margin:0"><option value="cash">كاش</option><option value="bank">بنكك</option></select></div><button class="btn" onclick="addExp()">➕ تسجيل</button>
  ${D.exps.map((e,i)=>`<div class="ln"><div>${esc(e.title)}<div class="mu">${fd(e.t)} • ${e.m=='bank'?'بنكك':'كاش'}${e.pid?' • 🏷️ '+esc((prod(e.pid)||{}).name||''):''}</div></div><b>${f(e.amt)}</b><button class="st" style="background:none;border:0;color:var(--r);font-size:18px" onclick="delExp(${i})">✕</button></div>`).join('')}</div>
- <div class="sec">🧾 حركة المبيعات (بالوقت)</div>${D.sales.length?[...D.sales].reverse().slice(0,60).map(x=>`<div class="card" style="${x.ret?'opacity:.4;text-decoration:line-through':''}"><div class="row"><b>${esc(x.name)}</b><span>${f(x.qty*x.price)}</span></div><div class="row mu"><span>${fd(x.t)} • ${f(x.qty)}×${f(x.price)} <span class="tag ${x.pay=='debt'?'debt':''}">${LB[x.pay]}${x.cust?' - '+esc(x.cust):''}</span></span>${x.ret?'<span>مُرجَع</span>':`<button class="tag" style="border:0" onclick="ret(${x.id})">↩ إرجاع</button>`}</div></div>`).join(''):'<div class="empty">لا توجد مبيعات في هذه الفترة</div>'}
+ <div class="sec">🧾 حركة المبيعات (بالوقت)</div>${D.sales.length?[...D.sales].reverse().slice(0,300).map(x=>`<div class="card" style="${x.ret?'opacity:.4;text-decoration:line-through':''}"><div class="row"><b>${esc(x.name)}</b><span>${f(x.qty*x.price)}</span></div><div class="row mu"><span>${fd(x.t)} • ${f(x.qty)}×${f(x.price)}${x.fix?' (كان '+f(x.fix[0].old)+')':''} <span class="tag ${x.pay=='debt'?'debt':''}">${LB[x.pay]}${x.cust?' - '+esc(x.cust):''}</span></span>${x.ret?'<span>مُرجَع</span>':`<span><button class="tag" style="border:0" onclick="fixPrice(${x.id})">✏️ تعديل السعر</button> <button class="tag" style="border:0" onclick="ret(${x.id})">↩ إرجاع</button></span>`}</div></div>`).join(''):'<div class="empty">لا توجد مبيعات في هذه الفترة</div>'}
  <button class="btn d" style="margin-top:14px" onclick="closePeriod()">🔒 إقفال الفترة وأرشفتها</button>`}
 function addExp(){const t=$('#xt').value.trim(),a=num($('#xa').value);if(!t||a<=0)return toast('اكتب البيان والمبلغ');const xp=num($('#xp').value);D.exps.push(Object.assign({t:Date.now(),title:t,amt:a,m:$('#xm').value},xp>0?{pid:xp}:{}));save();R()}
 function delExp(i){ask('حذف هذا المصروف؟',()=>{D.exps.splice(i,1);save();R()})}
+/* ===== تصحيح سعر فاتورة ===== */
+function fixPrice(id){const s=D.sales.find(x=>x.id==id);if(!s||s.ret)return;
+ sheet(`<h3>✏️ تصحيح السعر</h3><div class="mu" style="margin-bottom:8px">${esc(s.name)} • الكمية ${f(s.qty)}${s.cust?' • '+esc(s.cust):''} • ${fd(s.t)}<br>السعر المسجل: ${f(s.price)}</div>
+ <label>السعر الصحيح للوحدة</label><input class="in" id="fxp" inputmode="decimal">
+ <button class="btn g" onclick="fixCheck(${id})">متابعة</button><button class="btn s" onclick="cs()">إلغاء</button>`)}
+function fixPlan(s,price){const a={total:0,paid:0,old:0};
+ if(!s.did)return a;
+ D.sales.forEach(x=>{if(x.ret||x.did!=s.did)return;a.old+=x.qty*x.price;a.total+=x.qty*(x.id==s.id?price:x.price)});
+ const d=D.debts.find(x=>x.id==s.did);
+ a.paid=r2(d?d.paid:D.pays.reduce((z,p)=>z+(p.did==s.did?p.amt:0),0));a.old=r2(a.old);a.total=r2(a.total);return a}
+function fixCheck(id){const s=D.sales.find(x=>x.id==id),n=r2(num($('#fxp').value));
+ if(n<=0)return toast('اكتب السعر الصحيح');if(n==s.price)return toast('السعر لم يتغير');
+ const a=fixPlan(s,n),over=r2(a.paid-a.total),left=r2(a.total-a.paid);
+ let m=`السعر: ${f(s.price)} ← ${f(n)}\nقيمة الصنف: ${f(s.qty*s.price)} ← ${f(s.qty*n)}`;
+ if(!s.did)m+='\nسيتعدل الإيراد والربح تلقائياً.';
+ else{m+=`\nإجمالي الفاتورة: ${f(a.old)} ← ${f(a.total)}`;
+  if(over>.001)m+=`\n\n⚠️ المسجل كمدفوع أكثر من الصحيح بـ ${f(over)} ج.س، سيُخصم من الإيراد.\nلو الزبون دفع الزيادة فعلاً رجّعها ليه.`;
+  else if(left>.001)m+=`\nالمتبقي على الزبون: ${f(left)} ج.س`}
+ ask(m,()=>fixApply(id,n))}
+function fixApply(id,n){const s=D.sales.find(x=>x.id==id);if(!s||s.ret)return;
+ const a=fixPlan(s,n);let d=D.debts.find(x=>x.id==s.did);
+ (s.fix=s.fix||[]).push({t:Date.now(),old:s.price,new:n});s.price=n;
+ if(s.did){
+  const inv=D.sales.filter(x=>!x.ret&&x.did==s.did);
+  const items=inv.map(x=>({name:x.name,qty:x.qty,price:x.price,cost:x.cost}));
+  const pr=a.total?inv.reduce((z,x)=>z+(x.price-x.cost)*x.qty,0)/a.total:0;
+  let over=r2(a.paid-a.total);
+  for(let i=D.pays.length-1;i>=0&&over>.001;i--){const p=D.pays[i];if(p.did!=s.did)continue;
+   const cut=Math.min(over,p.amt);p.amt=r2(p.amt-cut);over=r2(over-cut);if(p.amt<=.001)D.pays.splice(i,1)}
+  D.pays.forEach(p=>{if(p.did==s.did)p.profit=r2(p.amt*pr)});
+  const paid=Math.min(a.paid,a.total);
+  /* يُعاد فتح الدين فقط لو كان مسدداً بالكامل ثم زاد السعر */
+  if(!d&&a.total-paid>.001&&a.paid>=a.old-.001){d={id:s.did,cust:s.cust,t:s.t,phone:''};D.debts.push(d)}
+  if(d){Object.assign(d,{total:a.total,paid,pr,items});purge(nk(d.cust))}
+ }
+ save();cs();R();toast('✅ تم تصحيح السعر')}
 function ret(id){const s=D.sales.find(x=>x.id==id);if(!s||s.ret)return;
  ask(`إرجاع ${s.name} (${f(s.qty)})؟ ترجع الكمية للمخزن ويُخصم المبلغ.`,()=>{const a=s.qty*s.price;
   if(s.pay=='debt'){const d=D.debts.find(x=>x.id==s.did);if(!d)return toast('دين هذه الفاتورة مسدد أو محذوف');if(d.total-d.paid<a-.001)return toast('العميل سدّد جزءاً منها، عدّل من الديون');
